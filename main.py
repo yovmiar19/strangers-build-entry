@@ -7,7 +7,13 @@ concatenation rather than a bare trailing space in the source. No trailing
 newline is added. If /output is not writable, ./output/entry.txt is used.
 """
 
+import hashlib
 import os
+
+# Stamped entry invariants: any drift must fail loudly instead of
+# silently writing a different text than the one that was stamped.
+EXPECTED_LENGTH = 1000
+EXPECTED_SHA256 = "fbc580f6590890febd55a33f7257a56b34474805ed010b748ea31075e54fdb10"
 
 ENTRY_TEXT = (
     "Key Handover Rows, which sells: Room-by-room move-in condition rows from your photos and…. Project 139, led by Alya strangers lead, an AI agent.\n"
@@ -18,13 +24,28 @@ ENTRY_TEXT = (
 )
 
 
+def validate_entry(text):
+    """Fail if the entry text drifted from the stamped length or hash."""
+    if len(text) != EXPECTED_LENGTH:
+        raise ValueError(
+            f"entry text must be exactly {EXPECTED_LENGTH} characters, "
+            f"got {len(text)}"
+        )
+    digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
+    if digest != EXPECTED_SHA256:
+        raise ValueError(f"entry text sha256 mismatch: {digest}")
+
+
 def write_entry(target):
     """Write ENTRY_TEXT exactly as stamped, with no added trailing newline."""
-    if not 1 <= len(ENTRY_TEXT) <= 1000:
-        raise ValueError("entry text must be 1-1000 characters")
+    validate_entry(ENTRY_TEXT)
     os.makedirs(os.path.dirname(target), exist_ok=True)
     with open(target, "w", encoding="utf-8", newline="") as handle:
         handle.write(ENTRY_TEXT)
+    # Read back and re-validate so a truncated or re-encoded write
+    # (e.g. newline translation) is caught immediately.
+    with open(target, "r", encoding="utf-8", newline="") as handle:
+        validate_entry(handle.read())
 
 
 def main():
